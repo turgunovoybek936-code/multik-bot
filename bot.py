@@ -1,13 +1,17 @@
 import os, requests
 from google import genai
 
-token = os.environ["TELEGRAM_TOKEN"]
+token = os.environ["TELEGRAM_TOKEN"].strip()
 api = f"https://api.telegram.org/bot{token}"
 
+me = requests.get(f"{api}/getMe", timeout=30).json()
+print("Bot:", me.get("result", {}).get("username"), me.get("description"))
+
 r = requests.get(f"{api}/getUpdates", timeout=30).json()
+print("Xabarlar:", len(r.get("result", [])), r.get("description"))
 chats = [u["message"]["chat"]["id"] for u in r.get("result", []) if "message" in u]
 if not chats:
-    raise SystemExit("Avval botga /start yozing")
+    raise SystemExit("Botga salom yozib, qayta ishga tushiring")
 
 client = genai.Client()
 res = client.interactions.create(
