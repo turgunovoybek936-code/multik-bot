@@ -27,14 +27,14 @@ def rasm_yasa(tavsif, fayl):
     return False
 
 def make_multik(chat, scenario):
-    send(chat, "Multik tayyorlanyapti, 2-3 daqiqa kut...")
+    send(chat, "Multik tayyorlanyapti, 3-4 daqiqa kut...")
     prompt = "Ssenariy: " + scenario + """
-Buni 6 ta sahnaga bo'l. Faqat JSON qaytar, boshqa hech narsa yozma:
-[{"rasm":"2D cartoon, inglizcha rasm tavsifi","matn":"o'zbekcha gap"}]
-Har sahna matni 1 ta qisqa gap bo'lsin. Qahramon hamma sahnada bir xil ko'rinishda bo'lsin."""
+Buni 10 ta sahnaga bo'l, voqeani kengaytirib yoz. Faqat JSON qaytar, boshqa hech narsa yozma:
+[{"rasm":"2D cartoon, inglizcha rasm tavsifi","matn":"o'zbekcha 2-3 ta uzun gap"}]
+Har sahna matni 2-3 ta gap bo'lsin, jami matn 1 daqiqadan uzun o'qilsin. Qahramon hamma sahnada bir xil ko'rinishda bo'lsin."""
     r = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     m = re.search(r"\[.*\]", r.text, re.S)
-    scenes = json.loads(m.group(0))[:6]
+    scenes = json.loads(m.group(0))[:10]
 
     narration = " ".join(s["matn"] for s in scenes)
     try:
