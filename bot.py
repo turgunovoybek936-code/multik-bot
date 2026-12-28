@@ -10,6 +10,22 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 def send(chat, text):
     requests.post(api_url + "/sendMessage", data={"chat_id": chat, "text": text}, timeout=30)
 
+def rasm_yasa(tavsif, fayl):
+    try:
+        r = client.models.generate_content(model="gemini-2.5-flash-image", contents=tavsif + ", 2D cartoon style, colorful, vertical portrait")
+        for part in r.candidates[0].content.parts:
+            if getattr(part, "inline_data", None) and part.inline_data.data:
+                open(fayl, "wb").write(part.inline_data.data)
+                return True
+    except Exception as e:
+        print("gemini rasm xato:", e, flush=True)
+    url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(tavsif + ", 2D cartoon") + "?width=720&height=1280&model=flux"
+    img = requests.get(url, timeout=120)
+    if img.status_code == 200 and len(img.content) > 5000:
+        open(fayl, "wb").write(img.content)
+        return True
+    return False
+
 def make_multik(chat, scenario):
     send(chat, "Multik tayyorlanyapti, 2-3 daqiqa kut...")
     prompt = "Ssenariy: " + scenario + """
@@ -27,16 +43,7 @@ Har sahna matni 1 ta qisqa gap bo'lsin. Qahramon hamma sahnada bir xil ko'rinish
         gTTS(narration, lang="tr").save("ovoz.mp3")
 
     for i, s in enumerate(scenes):
-        url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(s["rasm"] + ", 2D cartoon style, colorful, vertical") + "?width=720&height=1280&seed=7&nologo=true"
-        for urinish in range(3):
-            try:
-                img = requests.get(url, timeout=120)
-                if img.status_code == 200 and len(img.content) > 5000:
-                    open(str(i) + ".jpg", "wb").write(img.content)
-                    break
-            except:
-                time.sleep(3)
-        else:
+        if not rasm_yasa(s["rasm"], str(i) + ".jpg"):
             raise Exception("Rasm kelmadi, qayta yoz")
         time.sleep(2)
 
@@ -47,7 +54,7 @@ Har sahna matni 1 ta qisqa gap bo'lsin. Qahramon hamma sahnada bir xil ko'rinish
     inputs, filt = [], ""
     for i in range(len(scenes)):
         inputs += ["-i", str(i) + ".jpg"]
-        filt += "[" + str(i) + ":v]scale=1440:2560,zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=" + str(frames) + ":s=720x1280:fps=25,setsar=1[v" + str(i) + "];"
+        filt += "[" + str(i) + ":v]scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=" + str(frames) + ":s=720x1280:fps=25,setsar=1[v" + str(i) + "];"
     filt += "".join("[v" + str(i) + "]" for i in range(len(scenes))) + "concat=n=" + str(len(scenes)) + ":v=1:a=0[out]"
 
     subprocess.run(["ffmpeg","-y"] + inputs + ["-i","ovoz.mp3","-filter_complex",filt,"-map","[out]","-map",str(len(scenes)) + ":a","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest","multik.mp4"], check=True)
