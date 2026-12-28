@@ -1,4 +1,4 @@
-import os, json, time, subprocess, urllib.parse, re
+import os, json, time, subprocess, urllib.parse, re, random
 import requests
 from google import genai
 from gtts import gTTS
@@ -11,23 +11,21 @@ def send(chat, text):
     requests.post(api_url + "/sendMessage", data={"chat_id": chat, "text": text}, timeout=30)
 
 def rasm_yasa(tavsif, fayl):
-    try:
-        r = client.models.generate_content(model="gemini-2.5-flash-image", contents=tavsif + ", 2D cartoon style, colorful, vertical portrait")
-        for part in r.candidates[0].content.parts:
-            if getattr(part, "inline_data", None) and part.inline_data.data:
-                open(fayl, "wb").write(part.inline_data.data)
+    for urinish in range(6):
+        url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(tavsif + ", 2D cartoon style, colorful") + "?width=432&height=768&seed=" + str(random.randint(1, 999999))
+        try:
+            img = requests.get(url, timeout=120)
+            print("rasm", img.status_code, len(img.content), flush=True)
+            if img.status_code == 200 and len(img.content) > 5000:
+                open(fayl, "wb").write(img.content)
                 return True
-    except Exception as e:
-        print("gemini rasm xato:", e, flush=True)
-    url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(tavsif + ", 2D cartoon") + "?width=720&height=1280&model=flux"
-    img = requests.get(url, timeout=120)
-    if img.status_code == 200 and len(img.content) > 5000:
-        open(fayl, "wb").write(img.content)
-        return True
+        except Exception as e:
+            print(e, flush=True)
+        time.sleep(50)
     return False
 
 def make_multik(chat, scenario):
-    send(chat, "Multik tayyorlanyapti, 3-4 daqiqa kut...")
+    send(chat, "Multik tayyorlanyapti, 8-10 daqiqa kut, rasm sekin chiziladi...")
     prompt = "Ssenariy: " + scenario + """
 Buni 10 ta sahnaga bo'l, voqeani kengaytirib yoz. Faqat JSON qaytar, boshqa hech narsa yozma:
 [{"rasm":"2D cartoon, inglizcha rasm tavsifi","matn":"o'zbekcha 2-3 ta uzun gap"}]
@@ -45,7 +43,8 @@ Har sahna matni 2-3 ta gap bo'lsin, jami matn 1 daqiqadan uzun o'qilsin. Qahramo
     for i, s in enumerate(scenes):
         if not rasm_yasa(s["rasm"], str(i) + ".jpg"):
             raise Exception("Rasm kelmadi, qayta yoz")
-        time.sleep(2)
+        send(chat, str(i + 1) + "/10 rasm tayyor")
+        time.sleep(48)
 
     dur = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","ovoz.mp3"]))
     each = max(dur / len(scenes), 2)
