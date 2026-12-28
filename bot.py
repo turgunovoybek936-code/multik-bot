@@ -3,7 +3,7 @@ import requests
 from google import genai
 from gtts import gTTS
 
-TOKEN = os.environ["TELEGRAM_TOKEN"]
+【entity-TOKEN¦canonical_name=TOKEN】 = os.environ["TELEGRAM_TOKEN"]
 API = f"https://api.telegram.org/bot{TOKEN}"
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
@@ -16,7 +16,7 @@ def make_multik(chat, scenario):
 Buni 6 ta sahnaga bo'l. Faqat JSON qaytar, boshqa hech narsa yozma:
 [{{"rasm":"2D cartoon, inglizcha rasm tavsifi","matn":"o'zbekcha gap"}}]
 Har sahna matni 1 ta qisqa gap bo'lsin. Qahramon hamma sahnada bir xil ko'rinishda bo'lsin."""
-    r = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    r = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     m = re.search(r"\[.*\]", r.text, re.S)
     scenes = json.loads(m.group(0))[:6]
 
