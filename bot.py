@@ -1,24 +1,77 @@
-import os, requests
+import os, json, time, subprocess, urllib.parse, re
+import requests
 from google import genai
+from gtts import gTTS
 
-token = os.environ["TELEGRAM_TOKEN"].strip()
-api = f"https://api.telegram.org/bot{token}"
+TOKEN = os.environ["TELEGRAM_TOKEN"]
+API = f"https://api.telegram.org/bot{TOKEN}"
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
-me = requests.get(f"{api}/getMe", timeout=30).json()
-print("Bot:", me.get("result", {}).get("username"), me.get("description"))
+def send(chat, text):
+    requests.post(f"{API}/sendMessage", data={"chat_id": chat, "text": text}, timeout=30)
 
-r = requests.get(f"{api}/getUpdates", timeout=30).json()
-print("Xabarlar:", len(r.get("result", [])), r.get("description"))
-chats = [u["message"]["chat"]["id"] for u in r.get("result", []) if "message" in u]
-if not chats:
-    raise SystemExit("Botga salom yozib, qayta ishga tushiring")
+def make_multik(chat, scenario):
+    send(chat, "⏳ Multik tayyorlanyapti, 2-3 daqiqa kut...")
+    prompt = f"""Ssenariy: {scenario}
+Buni 6 ta sahnaga bo'l. Faqat JSON qaytar, boshqa hech narsa yozma:
+[{{"rasm":"2D cartoon, inglizcha rasm tavsifi","matn":"o'zbekcha gap"}}]
+Har sahna matni 1 ta qisqa gap bo'lsin. Qahramon hamma sahnada bir xil ko'rinishda bo'lsin."""
+    r = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    m = re.search(r"\[.*\]", r.text, re.S)
+    scenes = json.loads(m.group(0))[:6]
 
-client = genai.Client()
-res = client.interactions.create(
-    model="gemini-4-hydrogen",
-    input="Taksichi va yo'lovchi haqida o'zbekcha, odobli, kulgili 20 sekundlik dialog yoz.",
-)
+    narration = " ".join(s["matn"] for s in scenes)
+    try:
+        gTTS(narration, lang="uz").save("ovoz.mp3")
+    except:
+        gTTS(narration, lang="tr").save("ovoz.mp3")
 
-sent = requests.post(f"{api}/sendMessage",
-    data={"chat_id": chats[-1], "text": res.output_text[:4000]}, timeout=30)
-print(sent.json().get("ok"))
+    for i, s in enumerate(scenes):
+        url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(s["rasm"] + ", 2D cartoon style, colorful, vertical") + "?width=720&height=1280&seed=7&nologo=true"
+        for urinish in range(3):
+            try:
+                img = requests.get(url, timeout=120)
+                if img.status_code == 200 and len(img.content) > 5000:
+                    open(f"{i}.jpg", "wb").write(img.content)
+                    break
+            except:
+                time.sleep(3)
+        else:
+            raise Exception("Rasm kelmadi, qayta yoz")
+        time.sleep(2)
+
+    dur = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","ovoz.mp3"]))
+    each = max(dur / len(scenes), 2)
+    frames = int(each * 25)
+
+    inputs, filt = [], ""
+    for i in range(len(scenes)):
+        inputs += ["-i", f"{i}.jpg"]
+        filt += f"[{i}:v]scale=1440:2560,zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=720x1280:fps=25,setsar=1[v{i}];"
+    filt += "".join(f"[v{i}]" for i in range(len(scenes))) + f"concat=n={len(scenes)}:v=1:a=0[out]"
+
+    subprocess.run(["ffmpeg","-y"] + inputs + ["-i","ovoz.mp3","-filter_complex",filt,"-map","[out]","-map",f"{len(scenes)}:a","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest","multik.mp4"], check=True)
+
+    with open("multik.mp4","rb") as f:
+        requests.post(f"{API}/sendVideo", data={"chat_id": chat, "caption": "🎬 Tayyor!"}, files={"video": f}, timeout=300)
+
+offset = 0
+print("Bot ishga tushdi", flush=True)
+while True:
+    try:
+        data = requests.get(f"{API}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=40).json()
+        for u in data.get("result", []):
+            offset = u["update_id"] + 1
+            msg = u.get("message", {})
+            if msg.get("text"):
+                chat = msg["chat"]["id"]
+                if msg["text"] == "/start":
+                    send(chat, "Salom! Ssenariyni yoz, multik qilib beraman 🎬")
+                else:
+                    try:
+                        make_multik(chat, msg["text"])
+                    except Exception as e:
+                        send(chat, f"Xato bo'ldi, qayta yozib ko'r: {e}")
+    except Exception as e:
+        print(e, flush=True)
+        time.sleep(5)
